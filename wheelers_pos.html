@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Wheelers Bike Mart PRO POS</title>
+
+<script src="https://unpkg.com/html5-qrcode"></script>
+
+<style>
+body { font-family: Arial; background:#eef1f5; margin:0; }
+header { background:#0d47a1; color:white; text-align:center; padding:15px; }
+.container { display:flex; gap:20px; padding:20px; }
+.box { background:white; padding:15px; border-radius:10px; width:50%; }
+input, button, select { padding:8px; margin:5px 0; width:100%; }
+button { background:#0d47a1; color:white; border:none; cursor:pointer; }
+table { width:100%; border-collapse:collapse; }
+th, td { padding:8px; border-bottom:1px solid #ddd; }
+.hidden { display:none; }
+</style>
+</head>
+
+<body>
+
+<header>Wheelers Bike Mart PRO POS</header>
+
+<!-- LOGIN -->
+<div id="loginBox" class="box" style="width:300px;margin:50px auto;">
+<h3>Login</h3>
+<select id="role">
+<option value="admin">Admin</option>
+<option value="cashier">Cashier</option>
+</select>
+<input type="password" id="password" placeholder="Password">
+<button onclick="login()">Login</button>
+</div>
+
+<!-- MAIN SYSTEM -->
+<div id="system" class="hidden">
+
+<div class="container">
+
+<!-- INVENTORY -->
+<div class="box">
+<h3>Inventory</h3>
+
+<input id="name" placeholder="Product Name">
+<input id="price" type="number" placeholder="Price">
+<input id="stock" type="number" placeholder="Stock">
+<input id="barcode" placeholder="Barcode">
+
+<button onclick="addProduct()">Add Product</button>
+
+<h4>Scan Barcode</h4>
+<div id="reader" style="width:100%"></div>
+
+<table id="inventoryTable"></table>
+</div>
+
+<!-- CART -->
+<div class="box">
+<h3>Cart</h3>
+<table id="cartTable"></table>
+
+<h3>Total: KES <span id="total">0</span></h3>
+
+<button onclick="checkout()">Checkout</button>
+<button onclick="clearCart()">Clear</button>
+
+<h3>Reports</h3>
+<button onclick="dailyReport()">Daily</button>
+<button onclick="weeklyReport()">Weekly</button>
+
+<div id="report"></div>
+
+</div>
+
+</div>
+</div>
+
+<script>
+
+let inventory = JSON.parse(localStorage.getItem("inventory")) || [];
+let cart = [];
+let sales = JSON.parse(localStorage.getItem("sales")) || [];
+
+function save() {
+localStorage.setItem("inventory", JSON.stringify(inventory));
+localStorage.setItem("sales", JSON.stringify(sales));
+}
+
+// LOGIN SYSTEM
+function login() {
+let role = document.getElementById("role").value;
+let pass = document.getElementById("password").value;
+
+if ((role === "admin" && pass === "admin123") ||
+    (role === "cashier" && pass === "1234")) {
+
+document.getElementById("loginBox").classList.add("hidden");
+document.getElementById("system").classList.remove("hidden");
+
+startScanner();
+displayInventory();
+
+} else {
+alert("Wrong password");
+}
+}
+
+// INVENTORY
+function addProduct() {
+let name = document.getElementById("name").value;
+let price = parseFloat(document.getElementById("price").value);
+let stock = parseInt(document.getElementById("stock").value);
+let barcode = document.getElementById("barcode").value;
+
+inventory.push({name, price, stock, barcode});
+save();
+displayInventory();
+}
+
+function displayInventory() {
+let table = document.getElementById("inventoryTable");
+table.innerHTML = "<tr><th>Name</th><th>Stock</th><th>Action</th></tr>";
+
+inventory.forEach((p,i)=>{
+let row = table.insertRow();
+row.innerHTML = `<td>${p.name}</td>
+<td>${p.stock}</td>
+<td><button onclick="addToCart(${i})">Add</button></td>`;
+});
+}
+
+// CART
+function addToCart(i) {
+let item = inventory[i];
+if(item.stock<=0) return alert("Out of stock");
+
+item.stock--;
+
+let found = cart.find(c=>c.name===item.name);
+
+if(found){ found.qty++; }
+else cart.push({...item, qty:1});
+
+displayCart();
+save();
+}
+
+function displayCart() {
+let table = document.getElementById("cartTable");
+table.innerHTML = "<tr><th>Item</th><th>Qty</th></tr>";
+
+let total=0;
+
+cart.forEach(c=>{
+let row = table.insertRow();
+row.innerHTML = `<td>${c.name}</td><td>${c.qty}</td>`;
+total += c.price*c.qty;
+});
+
+document.getElementById("total").innerText = total;
+}
+
+// CHECKOUT
+function checkout() {
+let total = cart.reduce((sum,c)=>sum+c.price*c.qty,0);
+
+sales.push({
+date: new Date().toISOString(),
+total
+});
+
+cart=[];
+displayCart();
+save();
+
+alert("Sale completed!");
+}
+
+// REPORTS
+function dailyReport() {
+let today = new Date().toDateString();
+
+let total = sales
+.filter(s=> new Date(s.date).toDateString()===today)
+.reduce((sum,s)=>sum+s.total,0);
+
+document.getElementById("report").innerText =
+"Today's Sales: KES " + total;
+}
+
+function weeklyReport() {
+let now = new Date();
+let weekAgo = new Date();
+weekAgo.setDate(now.getDate()-7);
+
+let total = sales
+.filter(s=> new Date(s.date)>=weekAgo)
+.reduce((sum,s)=>sum+s.total,0);
+
+document.getElementById("report").innerText =
+"Weekly Sales: KES " + total;
+}
+
+// BARCODE SCANNER
+function startScanner() {
+const scanner = new Html5Qrcode("reader");
+
+scanner.start(
+{ facingMode: "environment" },
+{ fps: 10 },
+(decodedText) => {
+let product = inventory.find(p=>p.barcode === decodedText);
+if(product) addToCart(inventory.indexOf(product));
+}
+);
+}
+
+</script>
+
+</body>
+</html>
